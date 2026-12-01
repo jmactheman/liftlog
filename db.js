@@ -17,6 +17,11 @@ var META_STORES = ['_tombstones','_pending'];
 var idb = null;
 
 function nowISO()            { return new Date().toISOString(); }
+// Unique revision stamped on each _pending entry. Sync clears an entry only if
+// its rev is unchanged since the push read it, so an edit made DURING a push
+// (which rewrites the entry with a new rev) stays queued instead of being lost.
+var _revSeq = 0;
+function newRev() { _revSeq += 1; return Date.now().toString(36) + '.' + _revSeq + '.' + Math.random().toString(36).slice(2, 6); }
 function syncKey(store, id)  { return store + ':' + id; }
 function isDataStore(store)  { return STORES.indexOf(store) > -1; }
 
@@ -70,7 +75,7 @@ function dbPut(store, obj, opts) {
             tx.objectStore(store).put(obj);
             if (doSync) {
                 var k = syncKey(store, obj.id);
-                tx.objectStore('_pending').put({ key: k, store: store, id: obj.id, op: 'put' });
+                tx.objectStore('_pending').put({ key: k, store: store, id: obj.id, op: 'put', rev: newRev() });
                 tx.objectStore('_tombstones').delete(k); // un-delete on resurrection
             }
             tx.oncomplete = function() {
@@ -103,7 +108,7 @@ function dbDelete(store, id, opts) {
             var tx = db.transaction([store, '_tombstones', '_pending'], 'readwrite');
             tx.objectStore(store).delete(id);
             tx.objectStore('_tombstones').put({ key: k, store: store, id: id, updatedAt: nowISO() });
-            tx.objectStore('_pending').put({ key: k, store: store, id: id, op: 'delete' });
+            tx.objectStore('_pending').put({ key: k, store: store, id: id, op: 'delete', rev: newRev() });
             tx.oncomplete = function() {
                 if (typeof onLocalChange === 'function') { try { onLocalChange(); } catch (e) {} }
                 resolve();
@@ -147,6 +152,24 @@ function dbClearPending(key) {
             var req = tx.objectStore('_pending').delete(key);
             req.onsuccess = function() { resolve(); };
             req.onerror   = function() { reject(req.error); };
+        });
+    });
+}
+
+// Clear a pending entry only if it is still the one that was pushed (same rev).
+// Entries written before revs existed have rev undefined on both sides → cleared.
+function dbClearPendingIf(entry) {
+    return openDB().then(function(db) {
+        return new Promise(function(resolve, reject) {
+            var tx = db.transaction('_pending', 'readwrite'), os = tx.objectStore('_pending'), cleared = false;
+            var req = os.get(entry.key);
+            req.onsuccess = function() {
+                var cur = req.result;
+                if (cur && cur.rev === entry.rev) { os.delete(entry.key); cleared = true; }
+            };
+            tx.oncomplete = function() { resolve(cleared); };
+            tx.onerror = function() { reject(tx.error); };
+            tx.onabort = function() { reject(tx.error); };
         });
     });
 }

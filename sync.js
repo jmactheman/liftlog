@@ -10,6 +10,7 @@ var SYNC_DEBOUNCE_MS = 1500;
 var _pushTimer  = null;
 var _busy       = false;
 var _lastSyncAt = 0;
+var _changedWhileBusy = false;   // a local edit arrived mid-sync → push again after
 
 function syncEnabled() { return typeof authReady === 'function' && authReady(); }
 function isOffline()   { return (typeof navigator !== 'undefined') && navigator.onLine === false; }
@@ -107,7 +108,8 @@ async function _pushAll(uid) {
     if (rt.error) throw rt.error;
     count += byStore[s].length;
   }
-  for (var j = 0; j < pendBefore.length; j++) await dbClearPending(pendBefore[j].key);
+  // only entries unchanged since the snapshot; an edit made during this push keeps its entry
+  for (var j = 0; j < pendBefore.length; j++) if (!(await dbClearPendingIf(pendBefore[j]))) _changedWhileBusy = true;
   return count;
 }
 
@@ -118,10 +120,13 @@ async function _pushPending(uid) {
   for (var i = 0; i < pend.length; i++) {
     var p = pend[i], row;
     if (p.op === 'delete') { row = { id: p.id, user_id: uid, data: {}, updated_at: nowISO(), deleted: true }; }
-    else { var rec = await dbGet(p.store, p.id); if (!rec) { await dbClearPending(p.key); continue; } row = rowForRecord(rec, uid); }
+    else { var rec = await dbGet(p.store, p.id); if (!rec) { await dbClearPendingIf(p); continue; } row = rowForRecord(rec, uid); }
     var res = await sb.from(p.store).upsert([row], { onConflict: 'user_id,id' });
     if (res.error) throw res.error;
-    await dbClearPending(p.key); count++;
+    // If the record was edited while this upsert was in flight, its entry now has
+    // a new rev: leave it queued so the newer value is pushed next.
+    if (!(await dbClearPendingIf(p))) _changedWhileBusy = true;
+    count++;
   }
   return count;
 }
@@ -147,11 +152,19 @@ async function fullSync() {
     setLocalOwner(uid); _lastSyncAt = Date.now();
     setSyncStatus('Synced ✓' + (pulled ? (' — restored ' + pulled) : '') + (pushed ? (', sent ' + pushed) : (pulled ? '' : ' — up to date')));
   } catch (e) { console.warn('[sync] fullSync failed:', e); setSyncStatus('Sync error: ' + errText(e)); }
-  finally { _busy = false; }
+  finally { _busy = false; _flushIfChangedWhileBusy(); }
+}
+
+// Edits made while a sync was running found _busy and were skipped; push them now.
+function _flushIfChangedWhileBusy() {
+  if (!_changedWhileBusy) return;
+  _changedWhileBusy = false;
+  onLocalChange();
 }
 
 async function pushChanges() {
-  if (!syncEnabled() || _busy) return;
+  if (!syncEnabled()) return;
+  if (_busy) { _changedWhileBusy = true; return; }
   if (isOffline()) { setSyncStatus('Offline — changes saved, will sync later'); return; }
   _busy = true; var deferToFull = false;
   try {
@@ -162,7 +175,7 @@ async function pushChanges() {
     if (n) setSyncStatus('Backed up ✓');
   } catch (e) { console.warn('[sync] pushChanges failed:', e); setSyncStatus('Sync error: ' + errText(e)); }
   finally { _busy = false; }
-  if (deferToFull) fullSync();
+  if (deferToFull) fullSync(); else _flushIfChangedWhileBusy();
 }
 
 function forceSync() { if (!syncEnabled()) { setSyncStatus('Sync unavailable (offline or not configured).'); return; } fullSync(); }

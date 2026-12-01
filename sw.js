@@ -1,22 +1,22 @@
 'use strict';
 
-var CACHE = 'liftlog-v18';
+var CACHE = 'liftlog-v19';
 // Precache URLs must match how index.html requests them (incl. ?v=) — cache
 // matching is exact-URL, so unversioned entries would never be hit.
 var ASSETS = [
   '/liftlog/',
   '/liftlog/index.html',
-  '/liftlog/styles.css?v=18',
-  '/liftlog/db.js?v=18',
-  '/liftlog/app.js?v=18',
-  '/liftlog/sync.js?v=18',
-  '/liftlog/auth.js?v=18',
-  '/liftlog/manifest.json?v=18',
-  '/liftlog/icon.svg?v=18',
-  '/liftlog/hero.css?v=18',
-  '/liftlog/hero.js?v=18',
-  '/liftlog/hero/bodyMap.json?v=18',
-  '/liftlog/hero/holo-body.jpg?v=18'
+  '/liftlog/styles.css?v=19',
+  '/liftlog/db.js?v=19',
+  '/liftlog/app.js?v=19',
+  '/liftlog/sync.js?v=19',
+  '/liftlog/auth.js?v=19',
+  '/liftlog/manifest.json?v=19',
+  '/liftlog/icon.svg?v=19',
+  '/liftlog/hero.css?v=19',
+  '/liftlog/hero.js?v=19',
+  '/liftlog/hero/bodyMap.json?v=19',
+  '/liftlog/hero/holo-body.jpg?v=19'
 ];
 
 self.addEventListener('install', function(e) {
