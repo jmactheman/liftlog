@@ -162,7 +162,7 @@ function heroLabel(k) { return (heroBody && heroBody.labels[k]) || k; }
 // ── Open / render ────────────────────────────────────────────────────────────
 async function openHero() {
   if (!heroBody) {
-    try { heroBody = await (await fetch('hero/bodyMap.json?v=20')).json(); }
+    try { heroBody = await (await fetch('hero/bodyMap.json?v=21')).json(); }
     catch (e) { toast('Body map unavailable offline'); return; }
   }
   var sessions = heroSessions();
@@ -215,7 +215,7 @@ function heroSVG(look) {
   var c = vb.split(' ');   // clip to the crop so the other figure never peeks in at the sides
   var h = '<svg viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" class="th-base" aria-hidden="true">' +
     '<defs><clipPath id="th-crop"><rect x="' + c[0] + '" y="' + c[1] + '" width="' + c[2] + '" height="' + c[3] + '"/></clipPath></defs>' +
-    '<image href="hero/holo-body.jpg?v=20" x="0" y="0" width="1024" height="1024" clip-path="url(#th-crop)"/></svg>' +
+    '<image href="hero/holo-body.jpg?v=21" x="0" y="0" width="1024" height="1024" clip-path="url(#th-crop)"/></svg>' +
     '<svg viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" class="th-svg">' +
     '<defs><filter id="th-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>' +
     '<filter id="th-soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.2"/></filter></defs>';

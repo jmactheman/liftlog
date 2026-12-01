@@ -1,23 +1,23 @@
 'use strict';
 
-var CACHE = 'liftlog-v20';
+var CACHE = 'liftlog-v21';
 // Precache URLs must match how index.html requests them (incl. ?v=) — cache
 // matching is exact-URL. Paths are relative to this file, so they resolve to
 // /liftlog/… in production and to / on a local dev server.
 var ASSETS = [
   './',
   'index.html',
-  'styles.css?v=20',
-  'db.js?v=20',
-  'app.js?v=20',
-  'sync.js?v=20',
-  'auth.js?v=20',
-  'manifest.json?v=20',
-  'icon.svg?v=20',
-  'hero.css?v=20',
-  'hero.js?v=20',
-  'hero/bodyMap.json?v=20',
-  'hero/holo-body.jpg?v=20'
+  'styles.css?v=21',
+  'db.js?v=21',
+  'app.js?v=21',
+  'sync.js?v=21',
+  'auth.js?v=21',
+  'manifest.json?v=21',
+  'icon.svg?v=21',
+  'hero.css?v=21',
+  'hero.js?v=21',
+  'hero/bodyMap.json?v=21',
+  'hero/holo-body.jpg?v=21'
 ];
 var SHELL = new URL('index.html', self.location).href;
 

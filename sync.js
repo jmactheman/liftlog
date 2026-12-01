@@ -15,6 +15,20 @@ var _changedWhileBusy = false;   // a local edit arrived mid-sync → push again
 function syncEnabled() { return typeof authReady === 'function' && authReady(); }
 function isOffline()   { return (typeof navigator !== 'undefined') && navigator.onLine === false; }
 
+// Incremental pull state, per account. The cursor is the newest remote
+// updated_at seen; normal syncs pull only rows at/after (cursor − overlap).
+// updated_at is set by the writing client, not the server, so a row from a
+// device whose clock lags or that synced late could sit below the cursor —
+// a full pull once a day (and on "Sync now") reconciles anything missed.
+var PULL_OVERLAP_MS = 10 * 60 * 1000;
+var FULL_PULL_EVERY_MS = 24 * 60 * 60 * 1000;
+function _lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function _lsSet(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
+function getPullCursor(uid) { return Number(_lsGet('ll_pull_cursor:' + uid)) || 0; }
+function setPullCursor(uid, t) { _lsSet('ll_pull_cursor:' + uid, t); }
+function getFullPullAt(uid) { return Number(_lsGet('ll_full_pull_at:' + uid)) || 0; }
+function setFullPullAt(uid, t) { _lsSet('ll_full_pull_at:' + uid, t); }
+
 function getLocalOwner() { try { return localStorage.getItem('ll_owner_uid') || null; } catch (e) { return null; } }
 function setLocalOwner(uid) { try { localStorage.setItem('ll_owner_uid', uid); } catch (e) {} }
 
@@ -50,25 +64,33 @@ function ts(x) { var t = new Date(x || 0).getTime(); return isNaN(t) ? 0 : t; }
 // what limit you request, so pull page-by-page until a page comes back empty.
 var PULL_PAGE = 1000;
 
-async function _pullAll(uid) {
+// Pull rows into the local DB. sinceMs = 0 → every row (full pull); otherwise
+// only rows with updated_at >= sinceMs (uses the (user_id, updated_at) index).
+// Returns how many rows changed locally and the newest updated_at seen.
+async function _pull(uid, sinceMs) {
   var tombs = await dbGetTombstones();
   var tombByKey = {};
   tombs.forEach(function(t) { tombByKey[t.key] = t; });
-  var applied = 0;
+  var applied = 0, maxTs = 0;
   for (var i = 0; i < STORES.length; i++) {
     var store = STORES[i];
     var from = 0;
     for (;;) {
-      var res = await sb.from(store).select('id,data,updated_at,deleted')
-        .order('id', { ascending: true }).range(from, from + PULL_PAGE - 1);
+      var q = sb.from(store).select('id,data,updated_at,deleted');
+      if (sinceMs) q = q.gte('updated_at', new Date(sinceMs).toISOString());
+      var res = await q.order('updated_at', { ascending: true }).order('id', { ascending: true })
+        .range(from, from + PULL_PAGE - 1);
       if (res.error) throw res.error;
       var rows = res.data || [];
-      for (var r = 0; r < rows.length; r++) applied += await _mergeRemoteRow(store, rows[r], tombByKey);
-      if (!rows.length) break;
+      for (var r = 0; r < rows.length; r++) {
+        applied += await _mergeRemoteRow(store, rows[r], tombByKey);
+        maxTs = Math.max(maxTs, ts(rows[r].updated_at));
+      }
+      if (!rows.length) break;   // not `< PULL_PAGE`: the server's max-rows cap may be lower
       from += rows.length;
     }
   }
-  return applied;
+  return { applied: applied, maxTs: maxTs };
 }
 
 async function _mergeRemoteRow(store, row, tombByKey) {
@@ -136,20 +158,33 @@ async function reloadLocalUI() {
   if (typeof renderAll === 'function') { try { renderAll(); } catch (e) {} }
 }
 
-async function fullSync() {
+// opts.full: force a full pull (the "Sync now" button).
+async function fullSync(opts) {
+  opts = opts || {};
   if (!syncEnabled() || _busy) return;
   if (isOffline()) { setSyncStatus('Offline — will sync when reconnected'); return; }
   _busy = true;
   try {
     var uid = await resolveUid();
     if (!uid) { setSyncStatus('Not signed in — sign in to sync.'); return; }
-    var owner = getLocalOwner();
-    if (owner && owner !== uid) { setSyncStatus('Switching account…'); await wipeLocalForSwitch(); await reloadLocalUI(); }
+    var owner = getLocalOwner(), switched = !!(owner && owner !== uid);
+    if (switched) { setSyncStatus('Switching account…'); await wipeLocalForSwitch(); await reloadLocalUI(); }
     setSyncStatus('Syncing…');
-    var pulled = await _pullAll(uid);
+    // Full pull on the first sync for this account, after a switch, when local
+    // data is gone (storage evicted), once a day, or when asked; else just changes.
+    var cursor = getPullCursor(uid);
+    var localEmpty = !(await dbGetAll('exercises')).length;
+    var full = opts.full || switched || !owner || !cursor || localEmpty ||
+               (Date.now() - getFullPullAt(uid) > FULL_PULL_EVERY_MS);
+    var pull = await _pull(uid, full ? 0 : Math.max(0, cursor - PULL_OVERLAP_MS));
+    var pulled = pull.applied;
     if (pulled) await reloadLocalUI();
-    var pushed = await _pushAll(uid);
+    // Upload everything only the first time this device syncs this account;
+    // after that every local write is queued in _pending, so push just those.
+    var pushed = (!owner || switched) ? await _pushAll(uid) : await _pushPending(uid);
     setLocalOwner(uid); _lastSyncAt = Date.now();
+    if (pull.maxTs > cursor) setPullCursor(uid, pull.maxTs);
+    if (full) setFullPullAt(uid, Date.now());
     setSyncStatus('Synced ✓' + (pulled ? (' — restored ' + pulled) : '') + (pushed ? (', sent ' + pushed) : (pulled ? '' : ' — up to date')));
   } catch (e) { console.warn('[sync] fullSync failed:', e); setSyncStatus('Sync error: ' + errText(e)); }
   finally { _busy = false; _flushIfChangedWhileBusy(); }
@@ -178,7 +213,7 @@ async function pushChanges() {
   if (deferToFull) fullSync(); else _flushIfChangedWhileBusy();
 }
 
-function forceSync() { if (!syncEnabled()) { setSyncStatus('Sync unavailable (offline or not configured).'); return; } fullSync(); }
+function forceSync() { if (!syncEnabled()) { setSyncStatus('Sync unavailable (offline or not configured).'); return; } fullSync({ full: true }); }
 
 async function deleteAccountData() {
   var uid = await resolveUid(); if (!uid) throw new Error('Not signed in');
