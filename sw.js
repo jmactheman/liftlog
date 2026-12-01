@@ -1,23 +1,30 @@
 'use strict';
 
-var CACHE = 'liftlog-v19';
+var CACHE = 'liftlog-v20';
 // Precache URLs must match how index.html requests them (incl. ?v=) — cache
-// matching is exact-URL, so unversioned entries would never be hit.
+// matching is exact-URL. Paths are relative to this file, so they resolve to
+// /liftlog/… in production and to / on a local dev server.
 var ASSETS = [
-  '/liftlog/',
-  '/liftlog/index.html',
-  '/liftlog/styles.css?v=19',
-  '/liftlog/db.js?v=19',
-  '/liftlog/app.js?v=19',
-  '/liftlog/sync.js?v=19',
-  '/liftlog/auth.js?v=19',
-  '/liftlog/manifest.json?v=19',
-  '/liftlog/icon.svg?v=19',
-  '/liftlog/hero.css?v=19',
-  '/liftlog/hero.js?v=19',
-  '/liftlog/hero/bodyMap.json?v=19',
-  '/liftlog/hero/holo-body.jpg?v=19'
+  './',
+  'index.html',
+  'styles.css?v=20',
+  'db.js?v=20',
+  'app.js?v=20',
+  'sync.js?v=20',
+  'auth.js?v=20',
+  'manifest.json?v=20',
+  'icon.svg?v=20',
+  'hero.css?v=20',
+  'hero.js?v=20',
+  'hero/bodyMap.json?v=20',
+  'hero/holo-body.jpg?v=20'
 ];
+var SHELL = new URL('index.html', self.location).href;
+
+// How long a page load waits for the network before showing the cached app.
+// Weak gym signal often means a connection that neither answers nor fails;
+// without this, launch would hang until the browser gave up.
+var NAV_TIMEOUT_MS = 2500;
 
 self.addEventListener('install', function(e) {
   self.skipWaiting();
@@ -32,34 +39,63 @@ self.addEventListener('activate', function(e) {
   );
 });
 
-// What's worth keeping for offline: our own successful responses, plus the
-// supabase-js CDN script (an opaque no-cors response — ok is always false for
-// those). Never cache Supabase API/auth traffic (stale data + wasted storage),
-// and never cache error responses.
+// What's worth keeping: our own successful responses, plus the supabase-js CDN
+// script (an opaque no-cors response — ok is always false for those). Never
+// error responses.
 function cacheable(request, response) {
   var url = new URL(request.url);
-  if (url.hostname.endsWith('.supabase.co')) return false;
   if (url.origin === self.location.origin) return response.ok;
   return response.ok || response.type === 'opaque';
 }
 
-// Network-first: always try fresh, fall back to cache when offline.
+function fetchAndCache(request) {
+  return fetch(request).then(function(response) {
+    if (cacheable(request, response)) {
+      var clone = response.clone();
+      caches.open(CACHE).then(function(c) { return c.put(request, clone); }).catch(function() {});
+    }
+    return response;
+  });
+}
+
+// Page loads: network with a time limit. If the network answers in time, use it
+// (so new versions arrive); otherwise show the cached app now and let the network
+// response, if it ever comes, refresh the cache for next launch.
+function navigate(request) {
+  var net = fetchAndCache(request);
+  var cached = function() {
+    return caches.match(request, { ignoreSearch: true }).then(function(hit) { return hit || caches.match(SHELL); });
+  };
+  var timeout = new Promise(function(resolve) {
+    setTimeout(function() { cached().then(function(hit) { if (hit) resolve(hit); }); }, NAV_TIMEOUT_MS);
+  });
+  return Promise.race([
+    net.catch(function() { return cached().then(function(hit) { return hit || Response.error(); }); }),
+    timeout
+  ]);
+}
+
+// Versioned files (?v=N) never change under the same URL — a new release bumps N —
+// so the cached copy is always right: serve it instantly, fetch only on a miss.
+function cacheFirst(request) {
+  return caches.match(request).then(function(hit) { return hit || fetchAndCache(request); });
+}
+
+// Everything else (e.g. the supabase-js CDN script): cached copy instantly,
+// refreshed in the background for next time.
+function staleWhileRevalidate(request) {
+  return caches.match(request).then(function(hit) {
+    var net = fetchAndCache(request).catch(function() { return hit; });
+    return hit || net;
+  });
+}
+
 self.addEventListener('fetch', function(e) {
   if (e.request.method !== 'GET') return;
-  e.respondWith(
-    fetch(e.request).then(function(response) {
-      if (cacheable(e.request, response)) {
-        var clone = response.clone();
-        caches.open(CACHE).then(function(c) { return c.put(e.request, clone); }).catch(function() {});
-      }
-      return response;
-    }).catch(function() {
-      return caches.match(e.request).then(function(hit) {
-        if (hit) return hit;
-        // offline navigation to any path we serve → the app shell
-        if (e.request.mode === 'navigate') return caches.match('/liftlog/index.html');
-        return hit;
-      });
-    })
-  );
+  var url = new URL(e.request.url);
+  // Supabase API/auth: always live, never cached — let the browser handle it.
+  if (url.hostname.endsWith('.supabase.co')) return;
+  if (e.request.mode === 'navigate') { e.respondWith(navigate(e.request)); return; }
+  if (url.origin === self.location.origin && url.searchParams.has('v')) { e.respondWith(cacheFirst(e.request)); return; }
+  e.respondWith(staleWhileRevalidate(e.request));
 });
