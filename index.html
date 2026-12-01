@@ -7,11 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>LiftLog</title>
-<link rel="manifest" href="manifest.json?v=13">
-<link rel="icon" href="icon.svg?v=13">
-<link rel="apple-touch-icon" href="icon.svg?v=13">
-<link rel="stylesheet" href="styles.css?v=13">
-<link rel="stylesheet" href="hero.css?v=13">
+<link rel="manifest" href="manifest.json?v=15">
+<link rel="icon" href="icon.svg?v=15">
+<link rel="apple-touch-icon" href="icon.svg?v=15">
+<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="hero.css?v=15">
 </head>
 <body>
 <div id="app">
@@ -58,7 +58,13 @@
 
   <!-- ── START ────────────────────────────────────────────────────────── -->
   <section id="tab-start" class="tab-view">
-    <div class="page-head"><h1>Start Workout</h1></div>
+    <div class="page-head">
+      <h1>Start Workout</h1>
+      <button class="hero-btn" onclick="openHero()" aria-label="Body scan">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 7v7M6 9.5l6-1.5 6 1.5M9 22l3-8 3 8"/></svg>
+        <span>Body</span>
+      </button>
+    </div>
     <div id="resume-banner"></div>
     <div class="section-title" style="margin-top:8px;">Quick Start</div>
     <button class="btn" onclick="startEmptyWorkout()">Start an Empty Workout</button>
@@ -153,10 +159,10 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="db.js?v=13"></script>
-<script src="app.js?v=13"></script>
-<script src="hero.js?v=13"></script>
-<script src="sync.js?v=13"></script>
-<script src="auth.js?v=13"></script>
+<script src="db.js?v=15"></script>
+<script src="app.js?v=15"></script>
+<script src="hero.js?v=15"></script>
+<script src="sync.js?v=15"></script>
+<script src="auth.js?v=15"></script>
 </body>
 </html>
