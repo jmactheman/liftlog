@@ -15,17 +15,21 @@ var _changedWhileBusy = false;   // a local edit arrived mid-sync → push again
 function syncEnabled() { return typeof authReady === 'function' && authReady(); }
 function isOffline()   { return (typeof navigator !== 'undefined') && navigator.onLine === false; }
 
-// Incremental pull state, per account. The cursor is the newest remote
-// updated_at seen; normal syncs pull only rows at/after (cursor − overlap).
-// updated_at is set by the writing client, not the server, so a row from a
-// device whose clock lags or that synced late could sit below the cursor —
-// a full pull once a day (and on "Sync now") reconciles anything missed.
+// Incremental pull state, per account. The cursor is the newest server_at
+// seen; normal syncs pull only rows at/after (cursor − overlap). server_at is
+// stamped by the database on every write (trigger liftlog_stamp_server_at), so
+// a device with a wrong clock can't hide rows below the cursor. updated_at is
+// still the client's clock and still decides last-write-wins in the merge.
+// The overlap covers writes still committing when the cursor was read; the
+// daily full pull (and "Sync now") stays as a backstop.
+// Cursor keys are v2: v1 cursors held client updated_at values, so every
+// device does one full pull after this change.
 var PULL_OVERLAP_MS = 10 * 60 * 1000;
 var FULL_PULL_EVERY_MS = 24 * 60 * 60 * 1000;
 function _lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function _lsSet(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
-function getPullCursor(uid) { return Number(_lsGet('ll_pull_cursor:' + uid)) || 0; }
-function setPullCursor(uid, t) { _lsSet('ll_pull_cursor:' + uid, t); }
+function getPullCursor(uid) { return Number(_lsGet('ll_pull_cursor2:' + uid)) || 0; }
+function setPullCursor(uid, t) { _lsSet('ll_pull_cursor2:' + uid, t); }
 function getFullPullAt(uid) { return Number(_lsGet('ll_full_pull_at:' + uid)) || 0; }
 function setFullPullAt(uid, t) { _lsSet('ll_full_pull_at:' + uid, t); }
 
@@ -65,8 +69,8 @@ function ts(x) { var t = new Date(x || 0).getTime(); return isNaN(t) ? 0 : t; }
 var PULL_PAGE = 1000;
 
 // Pull rows into the local DB. sinceMs = 0 → every row (full pull); otherwise
-// only rows with updated_at >= sinceMs (uses the (user_id, updated_at) index).
-// Returns how many rows changed locally and the newest updated_at seen.
+// only rows with server_at >= sinceMs (uses the (user_id, server_at) index).
+// Returns how many rows changed locally and the newest server_at seen.
 async function _pull(uid, sinceMs) {
   var tombs = await dbGetTombstones();
   var tombByKey = {};
@@ -76,15 +80,15 @@ async function _pull(uid, sinceMs) {
     var store = STORES[i];
     var from = 0;
     for (;;) {
-      var q = sb.from(store).select('id,data,updated_at,deleted');
-      if (sinceMs) q = q.gte('updated_at', new Date(sinceMs).toISOString());
-      var res = await q.order('updated_at', { ascending: true }).order('id', { ascending: true })
+      var q = sb.from(store).select('id,data,updated_at,deleted,server_at');
+      if (sinceMs) q = q.gte('server_at', new Date(sinceMs).toISOString());
+      var res = await q.order('server_at', { ascending: true }).order('id', { ascending: true })
         .range(from, from + PULL_PAGE - 1);
       if (res.error) throw res.error;
       var rows = res.data || [];
       for (var r = 0; r < rows.length; r++) {
         applied += await _mergeRemoteRow(store, rows[r], tombByKey);
-        maxTs = Math.max(maxTs, ts(rows[r].updated_at));
+        maxTs = Math.max(maxTs, ts(rows[r].server_at));
       }
       if (!rows.length) break;   // not `< PULL_PAGE`: the server's max-rows cap may be lower
       from += rows.length;

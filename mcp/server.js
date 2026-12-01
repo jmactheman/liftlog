@@ -3,15 +3,19 @@
 
 // ── LiftLog MCP server ────────────────────────────────────────────────────────
 // Exposes your finished workouts (stored in Supabase by the LiftLog PWA) to an
-// AI health agent as structured tools. Read-only.
+// AI health agent as structured tools. Reads workouts; writes only templates
+// (create_template / delete_template).
 //
 // Config via env (see .env.example):
 //   LIFTLOG_SUPABASE_URL          e.g. https://ztklvpjydltpytqgleqo.supabase.co
 //   LIFTLOG_SUPABASE_SERVICE_KEY  the service_role key (server-side secret)
-//   LIFTLOG_USER_ID               (optional) restrict to one user's rows
+//   LIFTLOG_USER_ID               the one user whose rows this server serves.
+//                                 Required once the project has more than one
+//                                 user; without it every tool refuses rather
+//                                 than guess (or mix users).
 //
 // The service_role key bypasses Row-Level Security — keep it local (.env, never
-// committed). This server only ever READS.
+// committed). Every read and write is filtered to the one resolved user.
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -47,10 +51,10 @@ if (!URL || !KEY) {
 // what limit you request, so page through until a page comes back empty.
 const PAGE = 1000;
 async function fetchTable(table) {
+  const uid = await resolveUserId();
   const out = [];
   for (let offset = 0; ; ) {
-    let url = `${URL}/rest/v1/${table}?select=id,data,deleted&deleted=eq.false&order=id.asc&limit=${PAGE}&offset=${offset}`;
-    if (USER_ID) url += `&user_id=eq.${encodeURIComponent(USER_ID)}`;
+    const url = `${URL}/rest/v1/${table}?select=id,data,deleted&deleted=eq.false&user_id=eq.${encodeURIComponent(uid)}&order=id.asc&limit=${PAGE}&offset=${offset}`;
     const res = await fetch(url, {
       headers: { apikey: KEY, Authorization: `Bearer ${KEY}` }
     });
@@ -230,17 +234,25 @@ server.tool(
 
 
 // ── Write helpers (templates only — this is the one thing this server writes) ─
+// The one user this server serves: LIFTLOG_USER_ID, or — only while the project
+// has exactly one user — that user. A second user makes the guess unsafe, so
+// every tool then refuses until LIFTLOG_USER_ID is set.
 let _cachedUserId = null;
 async function resolveUserId() {
   if (_cachedUserId) return _cachedUserId;
   if (USER_ID) { _cachedUserId = USER_ID; return _cachedUserId; }
-  const res = await fetch(`${URL}/rest/v1/workouts?select=user_id&limit=1`, {
-    headers: { apikey: KEY, Authorization: `Bearer ${KEY}` }
-  });
-  if (!res.ok) throw new Error(`Supabase workouts (user_id lookup) ${res.status}: ${await res.text()}`);
-  const rows = await res.json();
-  if (!rows.length) throw new Error('Could not resolve a user_id — no existing rows to read it from.');
-  _cachedUserId = rows[0].user_id;
+  const get = async (q) => {
+    const res = await fetch(`${URL}/rest/v1/workouts?select=user_id${q}&limit=1`, {
+      headers: { apikey: KEY, Authorization: `Bearer ${KEY}` }
+    });
+    if (!res.ok) throw new Error(`Supabase workouts (user_id lookup) ${res.status}: ${await res.text()}`);
+    return res.json();
+  };
+  const first = await get('');
+  if (!first.length) throw new Error('Could not resolve a user_id — no existing rows to read it from.');
+  const other = await get(`&user_id=neq.${encodeURIComponent(first[0].user_id)}`);
+  if (other.length) throw new Error('This LiftLog project has more than one user. Set LIFTLOG_USER_ID in mcp/.env to the user this server is for.');
+  _cachedUserId = first[0].user_id;
   return _cachedUserId;
 }
 
@@ -248,19 +260,7 @@ function genTemplateId() {
   return 'id_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
-async function fetchAllTemplateRows() {
-  const out = [];
-  for (let offset = 0; ; ) {
-    const url = `${URL}/rest/v1/templates?select=id,data,deleted&deleted=eq.false&order=id.asc&limit=${PAGE}&offset=${offset}`;
-    const res = await fetch(url, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
-    if (!res.ok) throw new Error(`Supabase templates ${res.status}: ${await res.text()}`);
-    const rows = await res.json();
-    for (const r of rows) if (r.data) out.push(r.data);
-    if (!rows.length) break;
-    offset += rows.length;
-  }
-  return out;
-}
+async function fetchAllTemplateRows() { return fetchTable('templates'); }
 
 server.tool(
   'list_templates',
@@ -286,7 +286,7 @@ server.tool(
       sets: z.number().int().positive().describe('Number of sets for this exercise')
     })).min(1).describe('Exercises in the order they should appear'),
     location: z.string().optional().describe('Optional gym/location tag, e.g. "PFHV"'),
-    overwrite_id: z.string().optional().describe('If set, overwrites this existing template id instead of creating a new one')
+    overwrite_id: z.string().regex(/^[\w-]+$/).optional().describe('If set, overwrites this existing "Plan…" template id instead of creating a new one (other templates are refused)')
   },
   async ({ name, items, location, overwrite_id }) => {
     const [{ exercises }, uid] = await Promise.all([loadAll(), resolveUserId()]);
@@ -308,9 +308,12 @@ server.tool(
     const nowIso = new Date().toISOString();
     let createdAt = nowIso;
     if (overwrite_id) {
+      // Same rule as delete_template: only an existing "Plan…" template can be replaced.
       const existing = await fetchAllTemplateRows();
       const prior = existing.find(t => t.id === overwrite_id);
-      if (prior && prior.createdAt) createdAt = prior.createdAt;
+      if (!prior) return ok({ error: `No template with id ${overwrite_id} — nothing written.` });
+      if (!/^Plan\b/.test((prior.name || '').trim())) return ok({ error: `Template "${prior.name}" is not a Plan template — overwrite refused.` });
+      if (prior.createdAt) createdAt = prior.createdAt;
     }
     const data = { id, name: name.trim(), location: location || '', items: matched, createdAt, updatedAt: nowIso };
 

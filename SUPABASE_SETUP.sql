@@ -38,3 +38,25 @@ begin
       t || '_uid_updated_idx', t);
   end loop;
 end $$;
+
+-- ── 2026-12-01 · server-set change stamp (migration liftlog_server_at) ──────
+-- updated_at is the client's clock (last-write-wins); server_at is set by the
+-- database on every write and drives the incremental pull cursor.
+create or replace function public.liftlog_stamp_server_at()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.server_at := clock_timestamp();
+  return new;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['exercises','workouts','sets','templates','settings']
+  loop
+    execute format('alter table public.%I add column if not exists server_at timestamptz not null default clock_timestamp();', t);
+    execute format('drop trigger if exists stamp_server_at on public.%I;', t);
+    execute format('create trigger stamp_server_at before insert or update on public.%I for each row execute function public.liftlog_stamp_server_at();', t);
+    execute format('create index if not exists %I on public.%I (user_id, server_at);', t || '_uid_server_at_idx', t);
+  end loop;
+end $$;
