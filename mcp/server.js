@@ -228,7 +228,146 @@ server.tool(
   }
 );
 
+
+// ── Write helpers (templates only — this is the one thing this server writes) ─
+let _cachedUserId = null;
+async function resolveUserId() {
+  if (_cachedUserId) return _cachedUserId;
+  if (USER_ID) { _cachedUserId = USER_ID; return _cachedUserId; }
+  const res = await fetch(`${URL}/rest/v1/workouts?select=user_id&limit=1`, {
+    headers: { apikey: KEY, Authorization: `Bearer ${KEY}` }
+  });
+  if (!res.ok) throw new Error(`Supabase workouts (user_id lookup) ${res.status}: ${await res.text()}`);
+  const rows = await res.json();
+  if (!rows.length) throw new Error('Could not resolve a user_id — no existing rows to read it from.');
+  _cachedUserId = rows[0].user_id;
+  return _cachedUserId;
+}
+
+function genTemplateId() {
+  return 'id_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+async function fetchAllTemplateRows() {
+  const out = [];
+  for (let offset = 0; ; ) {
+    const url = `${URL}/rest/v1/templates?select=id,data,deleted&deleted=eq.false&order=id.asc&limit=${PAGE}&offset=${offset}`;
+    const res = await fetch(url, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
+    if (!res.ok) throw new Error(`Supabase templates ${res.status}: ${await res.text()}`);
+    const rows = await res.json();
+    for (const r of rows) if (r.data) out.push(r.data);
+    if (!rows.length) break;
+    offset += rows.length;
+  }
+  return out;
+}
+
+server.tool(
+  'list_templates',
+  'List saved workout templates (name, location, exercises with set counts). Use this to check what already exists, or to find an id to overwrite.',
+  {},
+  async () => {
+    const templates = await fetchAllTemplateRows();
+    return ok({ count: templates.length, templates: templates.map(t => ({
+      id: t.id, name: t.name, location: t.location || null,
+      items: (t.items || []).map(i => ({ exerciseName: i.exerciseName, sets: i.sets })),
+      createdAt: t.createdAt || null
+    })) });
+  }
+);
+
+server.tool(
+  'create_template',
+  "Create (or overwrite, via overwrite_id) a workout template in LiftLog — it appears as a tile in the app's Templates list, and tapping it starts a workout pre-loaded with those exercises (set count only; weight/reps default to the last time each exercise was done, same as any other LiftLog template). Exercise names are matched case-insensitively against the user's existing exercise library (see list_exercises) — names with no match are skipped and reported back, never silently invented, since LiftLog has no fixed exercise catalog. This WRITES to the user's live app data — only call it when actually pushing a plan the user wants to see in the app.",
+  {
+    name: z.string().min(1).describe('Template name as it will appear in the app, e.g. "Plan — Sep 13"'),
+    items: z.array(z.object({
+      exerciseName: z.string().describe('Must match an existing exercise name from list_exercises (case-insensitive)'),
+      sets: z.number().int().positive().describe('Number of sets for this exercise')
+    })).min(1).describe('Exercises in the order they should appear'),
+    location: z.string().optional().describe('Optional gym/location tag, e.g. "PFHV"'),
+    overwrite_id: z.string().optional().describe('If set, overwrites this existing template id instead of creating a new one')
+  },
+  async ({ name, items, location, overwrite_id }) => {
+    const [{ exercises }, uid] = await Promise.all([loadAll(), resolveUserId()]);
+    const byLower = {};
+    exercises.forEach(e => { byLower[(e.name || '').toLowerCase()] = e; });
+
+    const matched = [];
+    const unmatched = [];
+    for (const it of items) {
+      const ex = byLower[it.exerciseName.trim().toLowerCase()];
+      if (ex) matched.push({ exerciseId: ex.id, exerciseName: ex.name, sets: it.sets });
+      else unmatched.push(it.exerciseName);
+    }
+    if (!matched.length) {
+      return ok({ error: 'No exercise names matched the existing library — nothing created.', unmatched });
+    }
+
+    const id = overwrite_id || genTemplateId();
+    const nowIso = new Date().toISOString();
+    let createdAt = nowIso;
+    if (overwrite_id) {
+      const existing = await fetchAllTemplateRows();
+      const prior = existing.find(t => t.id === overwrite_id);
+      if (prior && prior.createdAt) createdAt = prior.createdAt;
+    }
+    const data = { id, name: name.trim(), location: location || '', items: matched, createdAt, updatedAt: nowIso };
+
+    const row = { id, user_id: uid, data, updated_at: nowIso, deleted: false };
+    const res = await fetch(`${URL}/rest/v1/templates`, {
+      method: 'POST',
+      headers: {
+        apikey: KEY, Authorization: `Bearer ${KEY}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=representation'
+      },
+      body: JSON.stringify(row)
+    });
+    if (!res.ok) throw new Error(`Supabase templates write ${res.status}: ${await res.text()}`);
+
+    return ok({
+      created: { id, name: data.name, location: data.location, items: matched },
+      unmatched: unmatched.length ? unmatched : undefined,
+      note: unmatched.length
+        ? 'Some exercise names had no match in the library and were skipped — add them in the app first, or adjust the names.'
+        : undefined
+    });
+  }
+);
+
+server.tool(
+  'delete_template',
+  "Soft-delete LiftLog workout templates by id — ONLY templates whose name starts with \"Plan\" (the nightly plan tiles); any other template is refused, so hand-made templates can never be removed this way. Sets deleted=true with a fresh updated_at, the same tombstone the app writes, so the phone drops the tile on its next sync. The template's contents are kept in the row, so it can be restored by setting deleted=false. Use dry_run first to see what would go.",
+  {
+    ids: z.array(z.string().min(1)).min(1).describe('Template ids to delete (from list_templates)'),
+    dry_run: z.boolean().optional().describe('If true, report what would be deleted and change nothing')
+  },
+  async ({ ids, dry_run }) => {
+    const [templates, uid] = await Promise.all([fetchAllTemplateRows(), resolveUserId()]);
+    const byId = {};
+    templates.forEach(t => { byId[t.id] = t; });
+    const deleted = [], refused = [], missing = [];
+    const nowIso = new Date().toISOString();
+    for (const id of ids) {
+      const t = byId[id];
+      if (!t) { missing.push(id); continue; }
+      if (!/^Plan\b/.test((t.name || '').trim())) { refused.push({ id, name: t.name, reason: 'name does not start with "Plan"' }); continue; }
+      if (!dry_run) {
+        const res = await fetch(`${URL}/rest/v1/templates?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(uid)}`, {
+          method: 'PATCH',
+          headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ deleted: true, updated_at: nowIso })
+        });
+        if (!res.ok) throw new Error(`Supabase templates delete ${res.status}: ${await res.text()}`);
+      }
+      deleted.push({ id, name: t.name });
+    }
+    return ok({ dry_run: !!dry_run, deleted, refused: refused.length ? refused : undefined, missing: missing.length ? missing : undefined });
+  }
+);
+
 // ── Start ─────────────────────────────────────────────────────────────────────
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error('[liftlog-mcp] ready — 6 tools, reading from ' + URL);
+console.error('[liftlog-mcp] ready — 9 tools (6 read, 3 write — templates only), reading from ' + URL);
