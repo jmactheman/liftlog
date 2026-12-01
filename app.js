@@ -86,6 +86,21 @@ function toast(msg) {
   clearTimeout(toast._t); toast._t = setTimeout(function() { t.classList.remove('show'); }, 1900);
 }
 function openModal(id) { var m = $(id); if (m) m.classList.add('active'); }
+
+// iOS Safari doesn't shrink fixed overlays when the on-screen keyboard opens; it
+// slides over them, burying bottom sheets (e.g. the exercise picker's results).
+// Track the visible area so .modal-overlay can sit exactly above the keyboard.
+(function trackVisibleViewport() {
+  var vv = window.visualViewport; if (!vv) return;
+  var root = document.documentElement.style;
+  function sync() {
+    root.setProperty('--vv-h', vv.height + 'px');
+    root.setProperty('--vv-top', vv.offsetTop + 'px');
+  }
+  vv.addEventListener('resize', sync);
+  vv.addEventListener('scroll', sync);
+  sync();
+})();
 function closeModal(id) { var m = $(id); if (m) m.classList.remove('active'); }
 
 // Custom confirm (native confirm() blocks the headless preview).
@@ -277,7 +292,7 @@ function renderExercises() {
   el.innerHTML = html;
 }
 
-function openExerciseEditor(id) {
+function openExerciseEditor(id, presetName) {
   // Clear any picker follow-up from a previous "+ New" that was cancelled, so a
   // later normal save can't fire a stale pickExercise(). (createExerciseFromPicker
   // re-sets it after opening.)
@@ -287,7 +302,7 @@ function openExerciseEditor(id) {
   body.innerHTML =
     '<div class="sheet-grab"></div>' +
     '<h2>' + (e ? 'Edit exercise' : 'New exercise') + '</h2>' +
-    '<label class="field"><span>Name</span><input type="text" id="ex-name" placeholder="e.g. Smith Bench" value="' + escapeHtml(e ? e.name : '') + '"></label>' +
+    '<label class="field"><span>Name</span><input type="text" id="ex-name" placeholder="e.g. Smith Bench" value="' + escapeHtml(e ? e.name : (presetName || '')) + '"></label>' +
     '<label class="field"><span>Type</span><select id="ex-type">' +
       EX_TYPE_ORDER.map(function(t) { return '<option value="' + t + '" ' + (exType(e) === t ? 'selected' : '') + '>' + EX_TYPES[t].label + '</option>'; }).join('') +
     '</select></label>' +
@@ -352,24 +367,34 @@ function openExPicker(ctx) {
   openModal('expicker-sheet');
 }
 function renderExPicker(q) {
+  var typed = (q || '').trim();
   q = (q || '').toLowerCase();
   var list = DATA.exercises.filter(function(e) { return !q || e.name.toLowerCase().indexOf(q) >= 0; })
     .sort(function(a, b) { return a.name.localeCompare(b.name); });
   var el = $('expicker-list'); if (!el) return;
-  el.innerHTML =
+  // Typed a name that isn't in the library yet → offer to create it, name carried over.
+  var exact = typed && DATA.exercises.some(function(e) { return e.name.trim().toLowerCase() === typed.toLowerCase(); });
+  var create = (typed && !exact)
+    ? '<div class="ex-row ex-create" onclick="createExerciseFromPicker()">' +
+        '<div class="ex-ic">+</div>' +
+        '<div class="ex-main"><div class="ex-name">Create \u201c' + escapeHtml(typed) + '\u201d</div>' +
+        '<div class="ex-sub">New exercise</div></div></div>'
+    : '';
+  el.innerHTML = create +
     (list.length ? list.map(function(e) {
       return '<div class="ex-row" onclick="pickExercise(\'' + e.id + '\')">' +
         '<div class="ex-ic">' + escapeHtml((e.name[0] || '?').toUpperCase()) + '</div>' +
         '<div class="ex-main"><div class="ex-name">' + escapeHtml(e.name) + '</div>' +
         '<div class="ex-sub">' + escapeHtml([e.bodyPart, e.category].filter(Boolean).join(' · ')) + '</div></div></div>';
-    }).join('') : '<div class="empty">No exercises. Tap <strong>+ New</strong> to create one.</div>');
+    }).join('') : (create ? '' : '<div class="empty">No exercises. Tap <strong>+ New</strong> to create one.</div>'));
 }
 function createExerciseFromPicker() {
   // Close the picker first: the editor and picker share a z-index and the picker
   // sits later in the DOM, so leaving it open would paint it ON TOP of the editor
   // (the editor opens behind it and "+ New" looks like it does nothing).
+  var typed = ($('pick-search') && $('pick-search').value || '').trim();
   closeModal('expicker-sheet');
-  openExerciseEditor();
+  openExerciseEditor(null, typed);
   saveExercise._then = function(rec) { pickExercise(rec.id); };
 }
 function pickExercise(exId) {
@@ -497,7 +522,7 @@ function renderSession() {
     '<input class="sess-title" id="sess-title" value="' + escapeHtml(active.label) + '" onchange="setWorkoutField(\'label\', this.value)">' +
     '<div class="sess-meta">' +
       '<span><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>' + fmtDateLong(active.startedAt) + '</span>' +
-      '<span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><b id="sess-elapsed">0m</b></span>' +
+      '<span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg><b id="sess-elapsed">' + fmtDuration(Date.now() - new Date(active.startedAt).getTime()) + '</b></span>' +
       (active.location ? '<span class="loc-tag" onclick="changeWorkoutLocation()">📍 ' + escapeHtml(active.location) + '</span>' : '<span class="loc-tag" onclick="changeWorkoutLocation()">📍 Set location</span>') +
     '</div>';
 
