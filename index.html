@@ -7,10 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>LiftLog</title>
-<link rel="manifest" href="manifest.json?v=11">
-<link rel="icon" href="icon.svg?v=11">
-<link rel="apple-touch-icon" href="icon.svg?v=11">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="manifest" href="manifest.json?v=13">
+<link rel="icon" href="icon.svg?v=13">
+<link rel="apple-touch-icon" href="icon.svg?v=13">
+<link rel="stylesheet" href="styles.css?v=13">
+<link rel="stylesheet" href="hero.css?v=13">
 </head>
 <body>
 <div id="app">
@@ -99,10 +100,16 @@
 <!-- ── Active session overlay ─────────────────────────────────────────── -->
 <div id="session-overlay">
   <div class="sess-top">
-    <button class="timer-chip" id="sess-timer-chip" onclick="openRestControl()">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>
-      <span id="sess-timer-label">Rest</span>
-    </button>
+    <div class="sess-top-l">
+      <button class="timer-chip" id="sess-timer-chip" onclick="openRestControl()">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>
+        <span id="sess-timer-label">Rest</span>
+      </button>
+      <button class="hero-btn" onclick="openHero()" aria-label="Body scan">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 7v7M6 9.5l6-1.5 6 1.5M9 22l3-8 3 8"/></svg>
+        <span>Body</span>
+      </button>
+    </div>
     <button class="btn-green btn-small" style="width:auto;" onclick="confirmFinish()">Finish</button>
   </div>
   <div class="sess-scroll" id="sess-scroll"></div>
@@ -141,13 +148,15 @@
 <div class="modal-overlay" id="expicker-sheet"><div class="sheet" id="expicker-body"></div></div>
 <div class="modal-overlay center" id="confirm-modal"><div class="sheet" id="confirm-body"></div></div>
 <div class="modal-overlay" id="signin-sheet"><div class="sheet" id="signin-body"></div></div>
+<div class="modal-overlay" id="hero-modal"><div class="sheet th-sheet" id="hero-body"></div></div>
 
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="db.js?v=11"></script>
-<script src="app.js?v=11"></script>
-<script src="sync.js?v=11"></script>
-<script src="auth.js?v=11"></script>
+<script src="db.js?v=13"></script>
+<script src="app.js?v=13"></script>
+<script src="hero.js?v=13"></script>
+<script src="sync.js?v=13"></script>
+<script src="auth.js?v=13"></script>
 </body>
 </html>

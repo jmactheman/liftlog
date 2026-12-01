@@ -1,0 +1,80 @@
+/* Training hero (port of AgentOS Health → Training hero, Prime 2026-11-27):
+   pgx3 hologram + LiftLog muscle freshness. Colours/animations match AgentOS. */
+#hero-modal { z-index: 95; align-items: stretch; }
+#hero-modal .sheet.th-sheet { max-height: 100vh; height: 100%; border-radius: 0; border: 0; padding: 0;
+  background: radial-gradient(ellipse at 38% 30%, rgba(40, 200, 230, .10), transparent 60%), #05080b; }
+.th-hero { --mono: ui-monospace, SFMono-Regular, Menlo, monospace; --fg-2: #9fc3cb; color: #cdeff5;
+  padding: calc(14px + var(--safe-t)) 16px calc(24px + var(--safe-b)); }
+.th-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.th-kicker { font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #3fd6ef; }
+.th-title { margin: 4px 0 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: #eafcff; }
+.th-close { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(63, 214, 239, .3);
+  background: rgba(4, 16, 22, .8); color: #8fe9f7; font-size: 16px; }
+.th-modes { display: flex; gap: 6px; margin-bottom: 12px; }
+.th-modes button { border: 1px solid rgba(63, 214, 239, .25); background: transparent; color: #8fe9f7; border-radius: 999px;
+  padding: 6px 14px; font: 500 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.th-modes button.active { background: rgba(63, 214, 239, .16); color: #eafcff; border-color: rgba(63, 214, 239, .6); }
+
+/* one figure, cropped to 400×990 image px: as tall as fits, leaving room for the details strip */
+.th-stage { position: relative; width: 100%; height: min(56vh, calc((100vw - 32px) * 2.475)); margin: 0 auto; border-radius: 14px;
+  overflow: hidden; background: #000; isolation: isolate; border: 1px solid rgba(63, 214, 239, .25); touch-action: pan-y; }
+.th-base { position: absolute; inset: 0; width: 100%; height: 100%; animation: th-flicker 7s infinite steps(1); }
+.th-svg { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: screen; }
+.th-views { position: absolute; top: 10px; right: 10px; display: flex; border: 1px solid rgba(63, 214, 239, .35); border-radius: 999px;
+  overflow: hidden; background: rgba(4, 16, 22, .75); z-index: 2; }
+.th-views button { border: 0; background: transparent; color: #8fe9f7; padding: 6px 12px; font: 500 11px var(--mono);
+  text-transform: uppercase; letter-spacing: .1em; }
+.th-views button.active { background: rgba(63, 214, 239, .22); color: #eafcff; }
+.th-m { cursor: pointer; transition: opacity .25s; -webkit-tap-highlight-color: transparent; }
+.th-m path { transition: fill .3s, opacity .3s; }
+.th-m .th-halo { opacity: calc(var(--a) * .75); }
+.th-m .th-core { opacity: calc(var(--a) * .55); }
+.th-m .th-hit { fill: transparent; stroke: transparent; stroke-width: 2; }
+.th-m.on .th-hit { stroke: rgba(255, 255, 255, .75); stroke-dasharray: 4 4; }
+.th-m.dim { opacity: .45; }
+.th-due path:not(.th-hit) { fill: #ff3b55; animation: th-pulse 1.8s ease-in-out infinite; }
+.th-worked path:not(.th-hit) { fill: #ffae3b; }
+.th-ready path:not(.th-hit) { fill: #39e6c3; }
+.th-plan path:not(.th-hit) { fill: #b48cff; }
+.th-off path:not(.th-hit) { fill: transparent; }
+@keyframes th-pulse { 0%, 100% { opacity: calc(var(--a) * .35); } 50% { opacity: calc(var(--a) * .95); } }
+@keyframes th-flicker { 0%, 100% { opacity: 1; } 47% { opacity: .93; } 48% { opacity: 1; } 81% { opacity: .96; } }
+.th-scan { position: absolute; left: 0; right: 0; height: 90px; top: -90px; pointer-events: none; mix-blend-mode: screen;
+  background: linear-gradient(180deg, transparent, rgba(63, 214, 239, .10) 70%, rgba(160, 250, 255, .45) 98%, transparent);
+  animation: th-scan 6.5s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes th-scan { 0% { top: -90px; } 70%, 100% { top: 100%; } }
+.th-lines { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px); mix-blend-mode: multiply; }
+@media (prefers-reduced-motion: reduce) { .th-scan, .th-base, .th-due path { animation: none; } }
+
+/* details strip under the figure (fixed height so nothing jumps when you tap) */
+.th-read { display: grid; gap: 3px; align-content: center; min-height: 74px; margin-top: 10px; padding: 9px 12px; border-radius: 10px;
+  background: rgba(4, 16, 22, .86); border: 1px solid rgba(63, 214, 239, .25); font-size: 13px; color: #cdeff5; }
+.th-read.th-empty { justify-items: center; font-size: 12.5px; }
+.th-read-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.th-read b { font-size: 15px; color: #fff; }
+.th-read.th-due { border-color: rgba(255, 59, 85, .55); }
+.th-read.th-worked { border-color: rgba(255, 174, 59, .55); }
+.th-badge { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: #8fe9f7; }
+.th-read.th-due .th-badge { color: #ff6b7f; } .th-read.th-worked .th-badge { color: #ffc46b; }
+.th-amber { color: #ffc46b; }
+.th-muted { color: #6f8c93; }
+
+.th-side { display: grid; gap: 14px; margin-top: 16px; }
+.th-legend { display: grid; gap: 5px; font-size: 12px; color: var(--fg-2); }
+.th-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+.th-sw.due { background: #ff3b55; box-shadow: 0 0 8px #ff3b55; } .th-sw.worked { background: #ffae3b; box-shadow: 0 0 8px #ffae3b; }
+.th-sw.ready { background: #39e6c3; box-shadow: 0 0 8px #39e6c3; }
+.th-group h3 { margin: 0 0 4px; font: 600 11.5px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+.th-g-due h3 { color: #ff6b7f; } .th-g-worked h3 { color: #ffc46b; } .th-g-ready h3 { color: #5eead4; }
+.th-group ul { list-style: none; margin: 0; padding: 0; }
+.th-group li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+.th-group li.on { background: rgba(63, 214, 239, .1); }
+.th-cardio, .th-note { margin: 0; font-size: 12.5px; color: var(--fg-2); }
+.th-note { color: #cdeff5; }
+.th-foot { margin: 16px 0 0; font-size: 11.5px; color: #6f8c93; }
+
+/* the button in the session top bar */
+.sess-top .sess-top-l { display: flex; align-items: center; gap: 8px; }
+.sess-top .hero-btn { display: flex; align-items: center; gap: 6px; background: var(--card-2); border: 0; border-radius: 999px;
+  padding: 8px 12px; color: #3fd6ef; font-weight: 700; }
+.sess-top .hero-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 2; }
