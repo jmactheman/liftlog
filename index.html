@@ -7,11 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>LiftLog</title>
-<link rel="manifest" href="manifest.json?v=17">
-<link rel="icon" href="icon.svg?v=17">
-<link rel="apple-touch-icon" href="icon.svg?v=17">
-<link rel="stylesheet" href="styles.css?v=17">
-<link rel="stylesheet" href="hero.css?v=17">
+<link rel="manifest" href="manifest.json?v=18">
+<link rel="icon" href="icon.svg?v=18">
+<link rel="apple-touch-icon" href="icon.svg?v=18">
+<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="hero.css?v=18">
 </head>
 <body>
 <div id="app">
@@ -142,7 +142,6 @@
 </div>
 
 <!-- ── Modals / sheets (populated by app.js) ──────────────────────────── -->
-<div class="modal-overlay" id="exercise-modal"><div class="sheet" id="exercise-modal-body"></div></div>
 <div class="modal-overlay" id="ex-menu-sheet"><div class="sheet" id="ex-menu-body"></div></div>
 <div class="modal-overlay" id="detail-modal"><div class="sheet" id="detail-modal-body"></div></div>
 <div class="modal-overlay" id="hist-menu-sheet"><div class="sheet" id="hist-menu-body"></div></div>
@@ -152,6 +151,8 @@
 <div class="modal-overlay center" id="dur-modal"><div class="sheet" id="dur-body"></div></div>
 <div class="modal-overlay" id="template-modal"><div class="sheet" id="template-modal-body"></div></div>
 <div class="modal-overlay" id="expicker-sheet"><div class="sheet" id="expicker-body"></div></div>
+<!-- after template-modal + expicker-sheet: same z-index, so DOM order puts the editor on top of both -->
+<div class="modal-overlay" id="exercise-modal"><div class="sheet" id="exercise-modal-body"></div></div>
 <div class="modal-overlay center" id="confirm-modal"><div class="sheet" id="confirm-body"></div></div>
 <div class="modal-overlay" id="signin-sheet"><div class="sheet" id="signin-body"></div></div>
 <div class="modal-overlay" id="hero-modal"><div class="sheet th-sheet" id="hero-body"></div></div>
@@ -159,10 +160,10 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="db.js?v=17"></script>
-<script src="app.js?v=17"></script>
-<script src="hero.js?v=17"></script>
-<script src="sync.js?v=17"></script>
-<script src="auth.js?v=17"></script>
+<script src="db.js?v=18"></script>
+<script src="app.js?v=18"></script>
+<script src="hero.js?v=18"></script>
+<script src="sync.js?v=18"></script>
+<script src="auth.js?v=18"></script>
 </body>
 </html>

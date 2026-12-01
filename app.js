@@ -31,6 +31,18 @@ var FIELD = {
 };
 function exType(ex) { return (ex && EX_TYPES[ex.type]) ? ex.type : 'weight_reps'; }
 function exFields(ex) { return EX_TYPES[exType(ex)].fields; }
+// Type to DISPLAY a set with. The live exercise wins; if it was deleted, use the
+// type stamped on the set, else infer from which fields are filled (older sets),
+// so cardio history doesn't turn into " lb × null".
+function setTypeOf(s, ex) {
+  if (ex) return exType(ex);
+  if (s && EX_TYPES[s.type]) return s.type;
+  if (!s) return 'weight_reps';
+  if (s.distance != null) return 'distance_time';
+  if (s.duration != null && s.weight == null && s.reps == null) return 'time';
+  if (s.weight == null && s.reps != null) return 'bodyweight';
+  return 'weight_reps';
+}
 
 // ── State ────────────────────────────────────────────────────────────────────
 var DATA = { exercises: [], workouts: [], sets: [], templates: [] };
@@ -49,7 +61,12 @@ function escapeHtml(s) {
   });
 }
 function $(id) { return document.getElementById(id); }
-function todayStr() { var d = new Date(); return d.toISOString().slice(0, 10); }
+// Local calendar date (YYYY-MM-DD). Not toISOString(): that's the UTC date, which
+// stamps evening workouts (after 6 pm Central) with tomorrow's date.
+function localDateStr(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function todayStr() { return localDateStr(new Date()); }
 function num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
 function fmtW(w) { if (w == null) return ''; return (Math.round(w * 100) / 100).toString(); }
 function epley(w, r) { if (!w || !r) return 0; return Math.round(w * (1 + r / 30)); }
@@ -147,8 +164,30 @@ function renderAll() {
   renderLocations(); renderProfile(); renderBodyChips();
 }
 
+// One-time repair (2026-12-01): todayStr() used to return the UTC date, so
+// workouts started after 6 pm Central were stamped with the next day. Move a
+// finished workout back to the local date it started, but only when its date
+// carries that bug's signature (equals the UTC date of startedAt) — so nothing
+// else is ever rewritten. Runs once, after there is history to check; the fixed
+// rows sync to the cloud like any edit.
+async function fixUtcWorkoutDates() {
+  if (settings.dateFixV1) return;
+  var done = DATA.workouts.filter(function(w) { return w.finishedAt && w.startedAt; });
+  if (!done.length) return;   // fresh device: wait until history arrives
+  var fixed = 0;
+  for (var i = 0; i < done.length; i++) {
+    var w = done[i], local = localDateStr(new Date(w.startedAt));
+    if (w.date !== local && w.date === new Date(w.startedAt).toISOString().slice(0, 10)) {
+      w.date = local; await dbPut('workouts', w); fixed++;
+    }
+  }
+  settings.dateFixV1 = true; await persistSettings();
+  if (fixed) { renderAll(); toast('Corrected the date on ' + fixed + ' evening workout' + (fixed === 1 ? '' : 's')); }
+}
+
 async function boot() {
   await loadAllData();
+  try { await fixUtcWorkoutDates(); } catch (e) { console.warn('date fix', e); }
   renderAll();
   switchTab('start');
   if (active) openSession();
@@ -243,7 +282,7 @@ function bestMetric(s, t) {
 }
 // A compact one-line summary of a set, formatted for its exercise type.
 function setSummary(s, ex) {
-  var t = exType(ex);
+  var t = setTypeOf(s, ex);
   if (t === 'bodyweight') return (s.reps != null ? s.reps : '—') + ' reps';
   if (t === 'distance_time') {
     var d = s.distance != null ? fmtW(s.distance) + ' mi' : '';
@@ -632,7 +671,7 @@ async function addSetTo(exId, skipRender) {
   var existing = workoutSets(active.id).filter(function(s) { return s.exerciseId === exId; });
   var last = existing[existing.length - 1];
   var s = {
-    id: genId(), workoutId: active.id, exerciseId: exId, exerciseName: ex ? ex.name : '',
+    id: genId(), workoutId: active.id, exerciseId: exId, exerciseName: ex ? ex.name : '', type: exType(ex),
     weight: last ? last.weight : null, reps: last ? last.reps : null,
     distance: last ? last.distance : null, duration: last ? last.duration : null, done: false,
     restSec: ex ? ex.defaultRestSec : DEFAULT_REST, seq: nextSeq(), isPR: false, prTypes: []
@@ -653,6 +692,15 @@ async function setField(id, field, val) {
 
 // Fill any blank metric fields of a set from the matching "Previous" set, so
 // checking it off (or finishing the workout) adopts the shown placeholders.
+// Every field the exercise type records has a value? If not, say what's missing.
+// Stops a blank set (nothing typed, no previous numbers) being saved as done.
+function setIsComplete(s) {
+  var missing = exFields(exerciseById(s.exerciseId)).filter(function(f) { return s[f] == null; });
+  if (!missing.length) return true;
+  var names = { weight: 'weight', reps: 'reps', distance: 'distance', duration: 'time' };
+  toast('Enter ' + missing.map(function(f) { return names[f]; }).join(' and ') + ' first');
+  return false;
+}
 function fillFromPrev(s) {
   var ex = exerciseById(s.exerciseId);
   var prev = previousPerf(s.exerciseId, active.location);
@@ -665,7 +713,10 @@ function fillFromPrev(s) {
 async function toggleDone(id) {
   var s = setLocal(id); if (!s) return;
   s.done = !s.done;
-  if (s.done) fillFromPrev(s);   // adopt the "Previous" placeholders for blanks
+  if (s.done) {
+    fillFromPrev(s);   // adopt the "Previous" placeholders for blanks
+    if (!setIsComplete(s)) { s.done = false; return; }
+  }
   await dbPut('sets', s);
   renderSession();
   if (s.done && s.restSec) startRest(s); else if (!s.done && sessRest && sessRest.setId === id) stopRest();
@@ -783,6 +834,7 @@ function kpNext() {
     // Next on the type's last field = check the set (fills blanks + marks done)
     // and start its rest timer, then jump to the next set. No green-check tap.
     var s = setDoneStartRest(setId);
+    if (!s) return;   // blank set: stay on this field (setIsComplete showed why)
     renderSession();
     if (s && s.restSec) startRest(s);
     var nc = Array.prototype.slice.call(document.querySelectorAll('#sess-scroll input.cell'));
@@ -800,6 +852,7 @@ function setDoneStartRest(setId) {
   if (!s.done) {
     s.done = true;
     fillFromPrev(s);
+    if (!setIsComplete(s)) { s.done = false; return null; }
     dbPut('sets', s);
   }
   return s;
@@ -1197,7 +1250,7 @@ function renderHistory() {
     // best set per exercise, ranked by that exercise's type metric
     var byEx = {};
     sets.forEach(function(s) {
-      var t = exType(exerciseById(s.exerciseId));
+      var t = setTypeOf(s, exerciseById(s.exerciseId));
       if (!byEx[s.exerciseId] || bestMetric(s, t) > bestMetric(byEx[s.exerciseId], t)) byEx[s.exerciseId] = s;
     });
     var rows = w.exerciseOrder.filter(function(e) { return byEx[e]; }).map(function(exId) {
@@ -1238,7 +1291,7 @@ function openWorkoutDetail(wid) {
   w.exerciseOrder.forEach(function(exId) {
     var ss = sets.filter(function(s) { return s.exerciseId === exId; });
     if (!ss.length) return;
-    var ex = exerciseById(exId), isWR = exType(ex) === 'weight_reps';
+    var ex = exerciseById(exId), isWR = setTypeOf(ss[0], ex) === 'weight_reps';
     var best1 = isWR ? Math.max.apply(null, ss.map(function(s) { return epley(s.weight, s.reps); })) : 0;
     body += '<div class="detail-ex"><div class="de-head"><span>' + escapeHtml(ss[0].exerciseName || (ex || {}).name || 'Exercise') + '</span>' +
       (isWR ? '<span class="de-1rm">1RM ' + best1 + '</span>' : '') + '</div>';
@@ -1293,6 +1346,7 @@ async function performAgain(wid) {
   for (var i = 0; i < src.length; i++) {
     var o = src[i];
     var ns = { id: genId(), workoutId: active.id, exerciseId: o.exerciseId, exerciseName: o.exerciseName,
+      type: setTypeOf(o, exerciseById(o.exerciseId)),
       weight: o.weight, reps: o.reps, distance: o.distance, duration: o.duration, done: false,
       restSec: o.restSec || DEFAULT_REST, seq: nextSeq(), isPR: false, prTypes: [] };
     await dbPut('sets', ns); DATA.sets.push(ns);
