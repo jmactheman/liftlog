@@ -7,11 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>LiftLog</title>
-<link rel="manifest" href="manifest.json?v=21">
-<link rel="icon" href="icon.svg?v=21">
-<link rel="apple-touch-icon" href="icon.svg?v=21">
-<link rel="stylesheet" href="styles.css?v=21">
-<link rel="stylesheet" href="hero.css?v=21">
+<link rel="manifest" href="manifest.json?v=22">
+<link rel="icon" href="icon.svg?v=22">
+<link rel="apple-touch-icon" href="icon.svg?v=22">
+<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="hero.css?v=22">
 </head>
 <body>
 <div id="app">
@@ -41,6 +41,15 @@
     <div class="section-title">Your name</div>
     <div class="card">
       <input type="text" id="setting-name" placeholder="Athlete" oninput="saveName(this.value)">
+    </div>
+
+    <div id="coach-section" style="display:none;">
+      <div class="section-title">Coach notes</div>
+      <div class="card">
+        <p class="muted tiny" id="coach-state" style="margin:0 0 10px;">Off.</p>
+        <button class="btn btn-dark" id="coach-toggle" onclick="toggleCoach()">Turn on coach notes</button>
+        <p class="muted tiny" style="margin:10px 0 0;">Workout log summary and routine suggestion only. Not medical or professional advice.</p>
+      </div>
     </div>
 
     <div class="section-title">Data</div>
@@ -160,10 +169,11 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="db.js?v=21"></script>
-<script src="app.js?v=21"></script>
-<script src="hero.js?v=21"></script>
-<script src="sync.js?v=21"></script>
-<script src="auth.js?v=21"></script>
+<script src="db.js?v=22"></script>
+<script src="app.js?v=22"></script>
+<script src="hero.js?v=22"></script>
+<script src="coach.js?v=22"></script>
+<script src="sync.js?v=22"></script>
+<script src="auth.js?v=22"></script>
 </body>
 </html>

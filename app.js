@@ -219,7 +219,15 @@ function renderProfile() {
   $('profile-name').textContent = settings.userName || 'Athlete';
   var n = DATA.workouts.filter(function(w) { return w.finishedAt; }).length;
   $('profile-count').textContent = n + (n === 1 ? ' workout' : ' workouts');
+  var ct = $('coach-toggle');
+  if (ct) {
+    var avail = typeof coachAvailable === 'function' && coachAvailable();
+    $('coach-section').style.display = avail ? '' : 'none';
+    ct.textContent = settings.coachOn ? 'Turn off coach notes' : 'Turn on coach notes';
+    $('coach-state').textContent = settings.coachOn ? 'On. A short review and next-session targets appear in each workout\'s details.' : 'Off.';
+  }
 }
+function toggleCoach() { if (settings.coachOn) setCoachOn(false); else openCoachConsent(''); }
 var _nameT = null;
 function saveName(v) {
   settings.userName = v;
@@ -1156,6 +1164,7 @@ async function finishWorkout(completeUnfinished) {
   $('session-overlay').classList.remove('active');
   renderAll();
   showCongrats(finished);
+  if (typeof coachAfterFinish === 'function') coachAfterFinish(finished.id);
 }
 
 async function cancelWorkoutSilent() {
@@ -1220,7 +1229,8 @@ function showCongrats(w) {
   var n = DATA.workouts.filter(function(x) { return x.finishedAt; }).length;
   $('congrats-body').innerHTML =
     '<div class="congrats"><div class="stars">⭐️</div><h2>Nice work!</h2>' +
-    '<p class="sub">You completed your ' + ordinal(n) + ' workout.</p></div>' +
+    '<p class="sub">You completed your ' + ordinal(n) + ' workout.</p>' +
+    (typeof coachOn === 'function' && coachOn() && coachAvailable() ? '<p class="sub">Coach notes will be in its details in about a minute.</p>' : '') + '</div>' +
     '<div class="sheet-actions">' +
       '<button class="btn" onclick="saveWorkoutAsTemplate(\'' + w.id + '\');closeModal(\'congrats-modal\')">Save as Template</button>' +
       '<button class="btn btn-dark" onclick="closeModal(\'congrats-modal\');switchTab(\'history\')">Done</button>' +
@@ -1287,7 +1297,8 @@ function openWorkoutDetail(wid) {
     '<div class="hc-stats" style="margin-top:0;"><span>⏱ ' + dur + '</span>' +
       (vol ? '<span>🏋 ' + Math.round(vol).toLocaleString() + ' lb</span>' : '') +
       (dist ? '<span>📏 ' + fmtW(Math.round(dist * 100) / 100) + ' mi</span>' : '') +
-      (prs ? '<span class="pr-ct">🏆 ' + prs + '</span>' : '') + '</div>';
+      (prs ? '<span class="pr-ct">🏆 ' + prs + '</span>' : '') + '</div>' +
+    (typeof coachSlot === 'function' ? coachSlot(wid) : '');
   w.exerciseOrder.forEach(function(exId) {
     var ss = sets.filter(function(s) { return s.exerciseId === exId; });
     if (!ss.length) return;

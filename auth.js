@@ -108,6 +108,8 @@ function openSignInSheet() {
 function closeSignInSheet() { if (typeof closeModal === 'function') closeModal('signin-sheet'); }
 
 function renderAccountUI() {
+  // Profile's coach-notes section depends on being signed in.
+  if (typeof renderProfile === 'function') { try { renderProfile(); } catch (e) {} }
   var box = document.getElementById('account-box'); if (!box) return;
   var esc = (typeof escapeHtml === 'function') ? escapeHtml : function(s) { return s; };
   if (!syncConfigured()) {

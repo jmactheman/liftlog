@@ -340,3 +340,23 @@ select { appearance: none; background-image: url("data:image/svg+xml;utf8,<svg x
 .congrats .stars { font-size: 46px; }
 .congrats h2 { margin: 6px 0 2px; }
 .hidden { display: none !important; }
+
+/* ── Coach notes ─────────────────────────────────────────────────────────── */
+.coach-card { margin-top: 14px; background: var(--card-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; }
+.coach-card .cc-head { font-weight: 800; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+.coach-card .cc-summary { margin: 6px 0 0; font-size: 15px; line-height: 1.4; }
+.coach-card .cc-highs { margin: 8px 0 0; padding-left: 18px; color: var(--text-dim); font-size: 14px; }
+.coach-card .cc-highs li { margin: 2px 0; }
+.coach-card .cc-sub { margin-top: 12px; font-weight: 700; font-size: 13px; color: var(--text-dim); }
+.coach-card .cc-next-row { padding: 8px 0; border-top: 1px solid var(--border); }
+.coach-card .cc-next-row:first-of-type { border-top: 0; }
+.coach-card .cc-next-top { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.coach-card .cc-ex { font-weight: 600; }
+.coach-card .cc-target { white-space: nowrap; font-weight: 700; }
+.coach-card .cc-up { color: var(--green); font-size: 11px; }
+.coach-card .cc-down { color: var(--gold); font-size: 11px; }
+.coach-card .cc-why { color: var(--text-dim); font-size: 13px; margin-top: 2px; }
+.coach-card .cc-disclaimer { margin-top: 10px; color: var(--text-mut); font-size: 11px; }
+.coach-card.coach-off { display: flex; justify-content: space-between; align-items: center; font-weight: 600; cursor: pointer; }
+.coach-card .cc-link { color: var(--accent); font-size: 14px; }
+.coach-consent p { color: var(--text-dim); font-size: 14px; line-height: 1.45; margin: 0 0 10px; }
