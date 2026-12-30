@@ -1,24 +1,24 @@
 'use strict';
 
-var CACHE = 'liftlog-v22';
+var CACHE = 'liftlog-v23';
 // Precache URLs must match how index.html requests them (incl. ?v=) — cache
 // matching is exact-URL. Paths are relative to this file, so they resolve to
 // /liftlog/… in production and to / on a local dev server.
 var ASSETS = [
   './',
   'index.html',
-  'styles.css?v=22',
-  'db.js?v=22',
-  'app.js?v=22',
-  'coach.js?v=22',
-  'sync.js?v=22',
-  'auth.js?v=22',
-  'manifest.json?v=22',
-  'icon.svg?v=22',
-  'hero.css?v=22',
-  'hero.js?v=22',
-  'hero/bodyMap.json?v=22',
-  'hero/holo-body.jpg?v=22'
+  'styles.css?v=23',
+  'db.js?v=23',
+  'app.js?v=23',
+  'coach.js?v=23',
+  'sync.js?v=23',
+  'auth.js?v=23',
+  'manifest.json?v=23',
+  'icon.svg?v=23',
+  'hero.css?v=23',
+  'hero.js?v=23',
+  'hero/bodyMap.json?v=23',
+  'hero/holo-body.jpg?v=23'
 ];
 var SHELL = new URL('index.html', self.location).href;
 
@@ -33,9 +33,10 @@ self.addEventListener('install', function(e) {
 });
 
 self.addEventListener('activate', function(e) {
+  // Other apps share this web address: only ever clear LiftLog's own old caches.
   e.waitUntil(
     caches.keys().then(function(keys) {
-      return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); }));
+      return Promise.all(keys.filter(function(k) { return k.indexOf('liftlog-') === 0 && k !== CACHE; }).map(function(k) { return caches.delete(k); }));
     }).then(function() { return self.clients.claim(); })
   );
 });
